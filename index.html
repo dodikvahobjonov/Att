@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title> - 40 ta Savol va Reyting</title>
+    <style>
+        :root { --primary: #00f2fe; --secondary: #4facfe; --correct: #00ff88; --wrong: #ff4b2b; --bg: #0b0e14; }
+        * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+        body { margin: 0; min-height: 100vh; display: flex; justify-content: center; align-items: center; background: var(--bg); color: #fff; }
+        .container { width: 100%; max-width: 850px; padding: 20px; }
+        .card { background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(15px); border: 1px solid rgba(255, 255, 255, 0.1); padding: 40px; border-radius: 30px; box-shadow: 0 25px 50px rgba(0,0,0,0.5); display: none; }
+        .active { display: block; animation: fadeIn 0.4s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+       
+        input { width: 100%; padding: 15px; margin: 10px 0 20px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.1); color: #fff; font-size: 1rem; outline: none; }
+        .btn { width: 100%; padding: 16px; border-radius: 50px; border: none; cursor: pointer; font-weight: bold; transition: 0.3s; margin-top: 10px; text-transform: uppercase; }
+        .btn-primary { background: linear-gradient(90deg, var(--primary), var(--secondary)); color: #000; }
+        .btn-danger { background: rgba(255, 75, 43, 0.2); border: 1px solid var(--wrong); color: var(--wrong); margin-top: 20px; }
+        .counter-badge { background: var(--primary); color: #000; padding: 5px 15px; border-radius: 20px; font-weight: bold; }
+        .table-container { max-height: 300px; overflow-y: auto; margin: 20px 0; border-radius: 15px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.05); }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 15px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        th { color: var(--primary); position: sticky; top: 0; background: #1a1d24; }
+       
+        tr:nth-child(1) td:first-child { color: #ffd700; font-weight: bold; font-size: 1.2rem; }
+        tr:nth-child(2) td:first-child { color: #c0c0c0; font-weight: bold; }
+        tr:nth-child(3) td:first-child { color: #cd7f32; font-weight: bold; }
+        .my-row { background: rgba(0, 242, 254, 0.15) !important; border-left: 4px solid var(--primary); }
+        .progress-bar { width: 100%; height: 8px; background: rgba(255,255,255,0.1); border-radius: 10px; margin-bottom: 25px; overflow: hidden; }
+        .progress-fill { height: 100%; width: 0%; background: var(--primary); transition: 0.4s; }
+        .options { display: grid; gap: 12px; }
+        .opt { background: rgba(255, 255, 255, 0.07); padding: 16px; border-radius: 15px; cursor: pointer; border: 1px solid transparent; transition: 0.2s; }
+        .opt:hover { background: rgba(255, 255, 255, 0.12); border-color: var(--primary); }
+        .correct { background: var(--correct) !important; color: #000; font-weight: bold; }
+        .wrong { background: var(--wrong) !important; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div id="login-card" class="card active">
+        <h1 style="text-align:center"></h1>
+        <p style="text-align:center; color:#aaa">Tizimga kirish</p>
+        <input type="text" id="user-name" placeholder="Ismingizni kiriting...">
+        <input type="password" id="access-code" placeholder="Kirish kodi (2026)">
+        <button class="btn btn-primary" onclick="handleLogin()">Kirish</button>
+    </div>
+
+    <div id="lobby-card" class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h2 id="welcome-user">Salom!</h2>
+            <div class="counter-badge">Ishtirokchilar: <span id="total-players">0</span></div>
+        </div>
+        <div class="table-container">
+            <table>
+                <thead><tr><th>№</th><th>Ishtirokchi</th><th>Ball</th></tr></thead>
+                <tbody id="leaderboard-body"></tbody>
+            </table>
+        </div>
+        <button class="btn btn-primary" onclick="startQuiz()">TESTNI BOSHLASH</button>
+    </div>
+
+    <div id="quiz-card" class="card">
+        <div class="progress-bar"><div class="progress-fill" id="fill"></div></div>
+        <div id="q-info" style="color:var(--secondary); font-weight:bold; margin-bottom:10px;"></div>
+        <h2 id="q-text" style="min-height: 60px; font-size: 1.1rem;"></h2>
+        <div class="options" id="opt-box"></div>
+        <button class="btn btn-danger" onclick="finishQuiz()">Testni yakunlash</button>
+    </div>
+
+    <div id="result-card" class="card" style="text-align:center;">
+        <h1>Yakuniy Natija</h1>
+        <div style="font-size: 4rem; color: var(--primary); font-weight: 800;" id="final-score">0</div>
+        <p id="final-desc"></p>
+        <button class="btn btn-primary" onclick="showLobby()">Reytingga qaytish</button>
+    </div>
+</div>
+
+<script>
+    const SECRET_CODE = "2026";
+    let currentUser = "";
+    let score = 0;
+    let currentIdx = 0;
+
+       const aiQuestions = [
+    {
+        q: "Sun'iy intellekt nima?",
+        a: [
+            "Kompyuterning protsessor tezligini oshiruvchi texnologiya",
+            "Insonning fikrlash qobiliyatini taqlid qiluvchi kompyuter tizimlari va dasturlar",
+            "Faqat ma'lumotlarni saqlash uchun mo'ljallangan dasturiy ta'minot",
+            "Internet tarmog'ida ishlaydigan oddiy kalkulyator dasturlari"
+        ],
+        c: 1
+    },
+    {
+        q: "Sun'iy intellektning Narrow AI (Tor AI) turi qanday?",
+        a: [
+            "O'z-o'zidan rivojlanib, insonga qarshilik ko'rsatadigan sun'iy intellekt",
+            "Inson kabi barcha vazifalarni bajara oladigan universal sun'iy intellekt",
+            "Faqat bitta aniq vazifani bajarish uchun mo'ljallangan sun'iy intellekt",
+            "Matematik murakkab maslalalarni yechadigan va shu masalalarda chuqur fikr yuritadigan sun'iy intellekt"
+        ],
+        c: 2
+    },
+    {
+        q: "Sun'iy intellektning General AI (Umumiy AI) turi qanday?",
+        a: [
+            "Faqat shaxmat o'ynash uchun yaratilgan dastur",
+            "Inson kabi turli sohalarda fikrlash va o'rganish qobiliyatiga ega AI",
+            "Hozirgi kunda keng qo'llaniladigan oddiy chatbot",
+            "Faqat rasmlarni aniqlash uchun mo'ljallangan sun'iy intellect tizimi"
+        ],
+        c: 1
+    },
+    {
+        q: "Sun'iy intellektning Super AI turi qanday?",
+        a: [
+            "Oddiy ma'lumotlar bazasini boshqaradigan va shu asosida qarorlar beradigan sun'iy intellect tizimi",
+            "Hozirgi zamonda keng qo'llaniladigan oddiy sun'iy intellekt tizimlari",
+            "Barcha sohalarda inson intellektidan oshib ketgan sun'iy intellekt",
+            "Faqat hisoblash operatsiyalarini tez bajaradigan kompyuter"
+        ],
+        c: 2
+    },
+    {
+        q: "\"Deep Learning\" atamasiga to'g'ri tarif berilgan variant qaysi?",
+        a: [
+            "Faqat ma'lumotlarni saqlash va ularni o'zgartirish texnologiyasi",
+            "Ko'p qatlamli neyron tarmoqlar yordamida murakkab naqshlarni o'rganish usuli",
+            "Kompyuter xotirasini kengaytirish va malumotlarni ush xotiraga joylashtirish",
+            "Oddiy dasturlash tillari yordamida kod yozish va kerakli dasturiy taminotlarni yaratish"
+        ],
+        c: 1
+    },
+    {
+        q: "\"Machine Learning\" atamasiga to'g'ri tarif berilgan variant qaysi?",
+        a: [
+            "Mashina qismlarini yig'ish va uni yurishga tayyorlash jarayoni",
+            "Faqat dasturiy ta'minotni o'rnatish va shu dasturiy taminot asosida javoblar berish",
+            "Kompyuter viruslaridan himoyalash hamda usha komyuterga zarali fayllar yuqtirishni oldini olish",
+            "Kompyuter tizimlarining tajriba orqali o'rganib, ishlashni yaxshilash qobiliyati"
+        ],
+        c: 3
+    },
+    {
+        q: "\"Natural Language Processing\" atamasiga to'g'ri tarif berilgan variant qaysi?",
+        a: [
+            "Tabiiy resurslarni qayta ishlash jarayoni",
+            "Faqat ingliz tilini o'rgatishda yordam beradigan va odam tilini tushunadigan dastur",
+            "Kompyuterlarning inson tilini tushunish va qayta ishlash texnologiyasi",
+            "Kompyuter klaviaturasini sozlash usullari va ularni qanday bosilishini nazorat qilish"
+        ],
+        c: 2
+    },
+    {
+        q: "Sun'iy intellekt bilan inson intellektining o'rtasidagi farq nimada?",
+        a: [
+            "Inson faqat oddiy hisob-kitoblarni bajaradi, AI esa murakkab vazifalarni hal qiladi",
+            "Inson hissiyot, intuitsiya va ijodkorlikga ega, AI esa dasturlashtirilgan vazifalarni bajaradi",
+            "Inson tezroq ishlaydi, AI esa sekinroq",
+            "Hech qanday farq yo'q, ular bir xil"
+        ],
+        c: 1
+    },
+    {
+        q: "Hozirgi kunda tibbiyot sohasida sun'iy intellekt qanday maqsadlarda keng qo'llanilmoqda?",
+        a: [
+            "Kasalliklarni diagnostika qilish, tibbiy tasvirlarni tahlil qilish va davolash rejalarini ishlab chiqish",
+            "Faqat hisoblarni yuritish",
+            "Faqat bemor ma'lumotlarini saqlash",
+            "Kasalxona binolarini loyihalash"
+        ],
+        c: 0
+    },
+    {
+        q: "Sun'iy intellektdan foydalanish uchun insonda qanday qobiliyat bo'lishi kerak?",
+        a: [
+            "Faqat dasturlash tillarini mukammal bilish, algoritimlarni yorib tashlash kerak",
+            "Muammoni to'g'ri qo'yish, prompt engineering va natijalarni tanqidiy baholash qobiliyati",
+            "Faqat kompyuterni yoqish-o'chirish bilishi va google ga kirib chatgpt deb yozish",
+            "Hech qanday maxsus bilim va ko'nikma kerak emas faqta internet va bo'sh miyya bo'lsa kifoya"
+        ],
+        c: 1
+    },
+    {
+        q: "Prompt muhandisligi qanday jarayon sifatida to'g'ri ta'riflanadi?",
+        a: [
+            "Sun'iy intellekt tizimini noldan kodlab, arxitekturasini loyihalash",
+            "Model o'qitish uchun katta hajmdagi ma'lumot to'plami yig'ish",
+            "Modeldan kerakli natijani olish maqsadida optimal ko'rsatma yaratish",
+            "Modelning og'irliklarini yangilash orqali yangi vazifaga moslashtirish"
+        ],
+        c: 2
+    },
+    {
+        q: "«Zero-shot learning» yondashuvida prompt qanday tuziladi?",
+        a: [
+            "Modelga o'ndan ortiq misollar berib, nozik farqlarni ko'rsatish",
+            "Modelga bitta aniq misol kiritib, undan o'rganishini kutish",
+            "Modelni noldan boshlangich ma'lumotlar bilan qayta o'qitish",
+            "Modelga promptda hech qanday misol bermasdan vazifa qo'yish"
+        ],
+        c: 3
+    },
+    {
+        q: "Tizim prompti (system prompt) odatda kim tomonidan va qanday maqsadda yoziladi?",
+        a: [
+            "Server tomonidan har so'rovda dinamik ravishda generatsiya qilinadi",
+            "Foydalanuvchi tomonidan har bir savol oldidan qo'lda kiritiladi",
+            "Ilova ishlab chiquvchisi tomonidan model rolini belgilash uchun",
+            "Model tomonidan avtomatik yaratilib, foydalanuvchiga taqdim etiladi"
+        ],
+        c: 2
+    },
+    {
+        q: "«Somon orasidan igna qidirish» (NIAH) sinovi qanday maqsadda o'tkaziladi?",
+        a: [
+            "Modelning turli tillardagi tarjima sifatini va tezligini aniqlash",
+            "Modelning prompt hujumlariga qarshi xavfsizlik darajasini baholash",
+            "Modelning uzun promptning turli qismlaridan kerakli ma'lumot topa olishi",
+            "Modelning matematik masalalarni bosqichma-bosqich yechish ko'nikmasi"
+        ],
+        c: 2
+    },
+    {
+        q: "Fikrlar zanjiri (Chain-of-Thought) promptlash usuli nima uchun qo'llaniladi?",
+        a: [
+            "Modelni kamroq token sarflab, tezroq qisqa javob berishga majburlash",
+            "Modelni fajat JSON formatida strukturalangan natija qaytarishga ko'ndirish",
+            "Modelni foydalanuvchi savolini boshqa tilda qayta ifodalashga o'rgatish",
+            "Modelni muammoni bosqichma-bosqich mantiqiy tahlil qilib yechishga undash"
+        ],
+        c: 3
+    },
+    {
+        q: "«Jailbreaking» hujumining asosiy maqsadi nima?",
+        a: [
+            "Modelni yangi ma'lumotlar bilan o'qitib, imkoniyatlarini kengaytirish",
+            "Modelning ishlash tezligini oshirib, javob kechikishini kamaytirishga erishish",
+            "Modelga shifrlangan maxfiy ma'lumotlarni xavfsiz yo'l bilan uzatish",
+            "Modelning xavfsizlik choralarini chetlab o'tib nomaqbul ish qilishga undash"
+        ],
+        c: 3
+    },
+    {
+        q: "Prompt muhandisligi finetuning'dan qanday asosiy jihat bilan farq qiladi?",
+        a: [
+            "Finetuning hech qanday ma'lumot talab qilmasdan modelni slags qo'yadi",
+            "Prompt muhandisligi model og'irliklarini o'zgartirmagan holda yo'naltiradi",
+            "Prompt muhandisligi faqat kuchsiz modellar bilan samarali ishlashda qo'llaniladi",
+            "Finetuning prompt muhandisligiga qaraganda har doim tezroq natija beradi"
+        ],
+        c: 1
+    },
+    {
+        q: "Murakkab vazifani kichik vazifalarga bo'lish qanday ustunlik beradi?",
+        a: [
+            "Foydalanuvchiga sezilarsiz darajadagi yaxshilanish yuz beradi xolos",
+            "Monitoring, xatolarni alohida tuzatish va parallel bajarishda qulaylik yaratadi",
+            "Faqat monitoring osonlashadi, boshqa sohalarda hech qanday o'zgarish bo'lmaydi",
+            "Umumiy xarajat va kechikishni oshirsa-da, foydalanuvchi qulayligini yaxshilaydi"
+        ],
+        c: 1
+    },
+    {
+        q: "Bilvosita prompt-inyeksiya (indirect prompt injection) qanday amalga oshiriladi?",
+        a: [
+            "Ishlab chiquvchi xavfsizlik filtrlarini yangilashni unutib, tizimni himoyasiz qoldiradi",
+            "Foydalanuvchi zararli so'rovni to'g'ridan-to'g'ri tizim promptiga qo'shib yuboradi",
+            "Model o'z-o'zidan zararli kod yaratib, tizimda kutilmagan xatoliklar chiqaradi",
+            "Tajovuzkor zararli ko'rsatmalarni model ishlatadigan tashqi manbalarga yashiradi"
+        ],
+        c: 3
+    },
+    {
+        q: "2019–2024 yillar oralig'ida model kontekst hajmi qanday o'zgarish ko'rsatdi?",
+        a: [
+            "Barcha modellar kontekst hajmini bir vaqtning o'zida bir xil darajada oshirdi",
+            "Kontekst hajmi o'zgarmadi, lekin modellar tokenlarni samaraliroq ishlatdi",
+            "Kontekst hajmi 1 000 dan 128 000 tokengacha o'sdi va keyin to'xtab qoldi",
+            "GPT-2 ning 1 000 tokenidan Gemini-1.5 Pro ning 2 000 000 tokeniga yetib bordi"
+        ],
+        c: 3
+    },
+    {
+        q: "Agent tushunchasi qanday ta'riflanadi?",
+        a: [
+            "Insonning ongini taqlid qilish orqali fikrkash jarayonini amalga oshiruvchi",
+            "Atrof-muhitni sensorlar orqali qabul qilib, aktuatorlar bilan ta'sir ko'rsatuvchi narsa",
+            "Kompyuterda dastur kodlarini avtomatik ravishda bajaradigan mexanizm bo'lib hisoblanadi",
+            "Faqat dasturiy ta'minot orqali ishlash qobiliyatiga ega bo'lgan tizim"
+        ],
+        c: 1
+    },
+    {
+        q: "Persept nima va u agentning ishlashida qanday rol o'ynaydi?",
+        a: [
+            "Agentning sensorlari qabul qilayotgan ma'lumot hisoblanib, qaror qabul qilishda ishlatiladi",
+            "Agentning aktuatorlari orqali bajariladigan harakat bo'lib, natijani ko'rsatadi hisoblanadi",
+            "Agentning ichki xotirasi saqlaydigan doimiy ma'lumotlar hisoblanib, arxivda turadi",
+            "Agentning dastur kodi yozilgan dasturlash tili bo'lib, asosiy funksiyani amalga oshiradi"
+        ],
+        c: 0
+    },
+    {
+        q: "Changyutgich agenti misolida agent funksiyasi qanday ishlaydi?",
+        a: [
+            "Barcha kataklarni ketma-ket tekshiradi va oxirida toztalashni boshlaydi ketma-ket",
+            "Har bir katakni ikki marta tekshiradi va faqat keyin tozalashni amalga oshiradi",
+            "Agar joriy katak iflos bo'lsa tozalaydi, aks holda boshqa katakka o'tadi",
+            "Faqat insonning buyrug'i bo'lganda tozalash jarayonini boshlab ishlaydi har doim"
+        ],
+        c: 2
+    },
+    {
+        q: "Ratsional agent qanday xatti-harakatni amalga oshiradi?",
+        a: [
+            "Tasodifiy harakatlarni tanlash orqali turli natijalarni sinab ko'rishni amalga oshiradi",
+            "Eng oddiy va tez bajarilishi mumkin bo'lgan harakatni har doim tanlaydi",
+            "Samaradorlik o'lchovini maksimal oshirishga qaratilgan harakatni tanlaydi har safar",
+            "Faqat dasturchilar tomonidan oldindan belgilangan buyruqlarni bajaradi faqatgina"
+        ],
+        c: 2
+    },
+    {
+        q: "PEAS tavsifidagi to'rt element nimalardan iborat?",
+        a: [
+            "Process, Execution, Algorithm, Structure - jarayon, bajarish, algoritm, tuzilma",
+            "Planning, Evaluation, Action, Storage - rejalashtirish, baholash, harakat, saqlash",
+            "Program, Engine, Automation, System - dastur, mexanizm, avtomatlashtirish, tizim",
+            "Performance, Environment, Actuators, Sensors - samaradorlik, muhit, aktuator, sensor"
+        ],
+        c: 3
+    },
+    {
+        q: "To'liq kuzatiladigan muhitning asosiy xususiyati nimada?",
+        a: [
+            "Agent muhitdagi barcha obyektlarni bir vaqtning o'zida o'zgartira oladi",
+            "Agentning sensorlari har bir vaqt momentida muhitning to'liq holatini ko'radi",
+            "Agent faqat o'zining joylashgan joyidagi ma'lumotlarni qabul qilishi mumkin",
+            "Agent muhitning tarixini butunlay eslab qolish qobiliyatiga ega bo'ladi"
+        ],
+        c: 1
+    },
+    {
+        q: "Deterministik va nodeterministik muhitlar o'rtasidagi farq nimada?",
+        a: [
+            "Deterministik muhitda keyingi holat joriy holat va harakatdan aniq belgilanadi",
+            "Nodeterministik muhitda agent faqat bitta harakatni tanlash imkoniyatiga ega bo'ladi",
+            "Nodeterministik muhitda barcha holatlar oldindan ma'lum va o'zgarmas bo'ladi",
+            "Deterministik muhitda agent har doim tasodifiy qarorlar qabul qilishga majbur"
+        ],
+        c: 0
+    },
+    {
+        q: "Agent arxitekturasi nima va u agentning qaysi qismlaridan tashkil topadi?",
+        a: [
+            "Foydalanuvchi interfeysi bo'lib, odamlar bilan muloqot qilish uchun mo'ljallangan",
+            "Agentning intellektual qobiliyatlarini oshiruvchi sun'iy neyron tarmog'i tizimi hisoblanadi",
+            "Faqat dasturiy kodlar yozilgan fayl bo'lib, kompyuter xotirasida saqlanadi faqat",
+            "Fizikaviy qurilma bo'lib, sensor va aktuatorlarga ega bo'lgan asosiy tuzilma"
+        ],
+        c: 3
+    },
+    {
+        q: "Oddiy refleks agentlarning asosiy ishlash printsipini tushuntiring.",
+        a: [
+            "Murakkab algoritmlar yordamida eng optimal harakatni topish jarayonini amalga oshiradi",
+            "Perseptlar tarixini tahlil qilib, kelajakdagi barcha natijalarni hisoblab chiqaradi bashorat qiladi",
+            "Harakatni faqat joriy persept asosida tanlaydi, perseptlar tarixini e'tiborsiz qoldiradi",
+            "Boshqa agentlar bilan hamkorlikda ishlash orqali yechimni birgalikda topishni amalga oshiradi"
+        ],
+        c: 2
+    },
+    {
+        q: "Shart-harakat qoidalari (condition-action rules) nima uchun ishlatiladi?",
+        a: [
+            "Murakkab matematik hisob-kitoblarni avtomatik tarzda bajarishda qo'llaniladi asosan",
+            "Agentning xotirasini boshqarish va ma'lumotlarni saqlashda foydalaniladi doimo",
+            "Foydalanuvchilar bilan muloqotda til va nutqni tahlil qilishda ishlatiladi",
+            "Oddiy refleks agentlarida joriy holatga qarab qanday harakat qilishni aniqlaydi"
+        ],
+        c: 3
+    },
+    {
+        q: "Epizodik va ketma-ket muhitlar o'rtasidagi asosiy farq nimada?",
+        a: [
+            "Epizodik muhitda agentlar bir-biri bilan aloqada, ketma-ketda mustaqil ishlaydi albatta",
+            "Ketma-ket muhitda har bir harakat yakka bo'ladi, epizodikda esa jarayon davom etadi",
+            "Epizodik muhitda har bir epizod mustaqil, ketma-ketda joriy qarorlar kelajakka ta'sir qiladi",
+            "Epizodik muhitda vaqt cheklangan bo'ladi, ketma-ketda esa vaqt cheksiz davom etadi"
+        ],
+        c: 2
+    },
+    {
+        q: "Agent dastur va agent funksiyasi o'rtasidagi munosabat qanday?",
+        a: [
+            "Agent dasturi agent funksiyasini amalga oshiradigan konkret dasturiy ta'minot hisoblanadi",
+            "Agent dasturi va funksiyasi bir xil tushuncha bo'lib, ular o'rtasida farq yo'q",
+            "Agent funksiyasi faqat matematik formula, agent dasturi esa faqat qattiq qurilma hisoblanadi",
+            "Agent funksiyasi agent dasturini bajarib, natijalarni ekranda ko'rsatadi asosan"
+        ],
+        c: 0
+    },
+    {
+        q: "Inson agenti qanday sensorlar va aktuatorlarga ega?",
+        a: [
+            "Sensorlari ko'z, quloq va boshqa organlar, aktuatorlari qo'l, oyoq, ovoz apparati",
+            "Sensorlari miya va asab tizimi, aktuatorlari faqat mushaklar va skelet tuzilmasi",
+            "Sensorlari faqat ko'rish va eshitish, aktuatorlari faqat harakatlanish qobiliyati hisoblanadi",
+            "Sensorlari teri va ichki organlar, aktuatorlari nafas olish va qon aylanish tizimi"
+        ],
+        c: 0
+    },
+    {
+        q: "Robot agenti qaysi turdagi sensorlardan foydalanadi?",
+        a: [
+            "Kameralar va infraqizil masofani o'lchovchilar yordamida ma'lumot oladi va ishlaydi",
+            "Magnit maydon detektorlari va radioaktiv nurlarni o'lchash qurilmalari orqali ishlaydi",
+            "Harorat va namlik datchiklari hamda atmosfera bosimi o'lchagichlari orqali ishga tushadi",
+            "Faqat sensorli ekranlar va tovush yozuvchi qurilmalar orqali ma'lumot to'playdi"
+        ],
+        c: 0
+    },
+    {
+        q: "Dasturiy agent atrof-muhitdan qanday ma'lumot oladi?",
+        a: [
+            "Ekrandagi piksellarni skanerlash va ranglarni tahlil qilish usuli bilan ma'lumot oladi",
+            "Fayllar, tarmoq paketlari va foydalanuvchi kiritmalari orqali ma'lumotlarni qabul qiladi",
+            "Klaviatura va sichqoncha bosish hodisalarini qayd qilish orqali ma'lumot to'playdi",
+            "Faqat internet sahifalaridan yuklab olingan rasmlar orqali ma'lumotni olib ishlaydi"
+        ],
+        c: 1
+    },
+    {
+        q: "Ko'p agentli muhitning bir agentli muhitdan asosiy farqi nimada?",
+        a: [
+            "Bir agentli muhitda agent tezroq va samaraliroq qarorlar qabul qiladi doimo",
+            "Ko'p agentli muhitda faqat bitta agent ishlaydigan hududlar ko'p bo'ladi",
+            "Ko'p agentli muhitda bir nechta agentlar bir-biriga ta'sir ko'rsatib ishlaydi birgalikda",
+            "Ko'p agentli muhitda agentlar bir-birlarini ko'rmasligi shart hisoblanadi albatta"
+        ],
+        c: 2
+    },
+    {
+        q: "Atomik va omilli tasvir usullari o'rtasida qanday farq bor?",
+        a: [
+            "Atomik tasvir murakkab munosabatlar uchun, omilli tasvir oddiy holatlar uchun ishlatiladi",
+            "Omilli tasvir eng oddiy va kam ifodali, atomik tasvir esa eng kuchli hisoblanadi",
+            "Atomik tasvirda o'zgaruvchilar mavjud, omilli tasvirda esa faqat doimiy qiymatlar qo'llaniladi",
+            "Atomik tasvirda holatlar bo'linmas, omilli tasvirda holatlar o'zgaruvchilarga ajraladi qismlarga"
+        ],
+        c: 3
+    },
+    {
+        q: "Tuzilmali tasvirning omilli tasvirdan afzalligi nimada?",
+        a: [
+            "Tuzilmali tasvir tezroq hisoblash imkonini beradi va kam xotira talab qiladi",
+            "Tuzilmali tasvir eng ifodali bo'lib, murakkab munosabatlarni yaxshi ifodalash imkonini beradi",
+            "Tuzilmali tasvir oddiyroq bo'lib, omilli tasvir juda murakkab tuzilmaga ega bo'ladi",
+            "Omilli tasvir umumiy maqsadlar uchun, tuzilmali tasvir faqat maxsus vazifalar uchun ishlatiladi"
+        ],
+        c: 1
+    },
+    {
+        q: "Avtomatlashtirilgan taksi haydovchisi uchun samaradorlik o'lchovi nimalarni o'z ichiga oladi?",
+        a: [
+            "Pul ishlash va mijozlarni tez yetkazib berish maqsadini birinchi o'ringa qo'yadi",
+            "Xavfsiz, tez, qonuniy va qulay sayohat, foyda maksimalizatsiyasi va boshqalarga ta'sirni minimallash",
+            "Tezlik rekordlarini o'rnatish va eng ko'p masofa bosishni amalga oshirishni maqsad qiladi",
+            "Faqat eng qisqa yo'lni topish va yoqilg'ini tejashni hisobga olish asosida ishlaydi"
+        ],
+        c: 1
+    },
+    {
+        q: "Oddiy refleks agentlari qachon cheksiz tsiklga tushib qolishi mumkin?",
+        a: [
+            "Qisman kuzatiladigan muhitlarda ishlaganda, chunki to'liq ma'lumot mavjud bo'lmaydi har doim",
+            "To'liq kuzatiladigan muhitlarda, chunki juda ko'p ma'lumot qayta ishlanadi doimo",
+            "Deterministik muhitlarda, chunki barcha holatlar oldindan ma'lum bo'lib turadi albatta",
+            "Epizodik muhitlarda, chunki har bir epizod mustaqil va oldingi bilan bog'lanmagan bo'ladi"
+        ],
+        c: 0
+    }
+];
+    function getResults() {
+        return JSON.parse(localStorage.getItem('eco_quiz_vFinal') || '[]');
+    }
+
+    function saveResults(db) {
+        localStorage.setItem('eco_quiz_vFinal', JSON.stringify(db));
+    }
+
+    function handleLogin() {
+        const name = document.getElementById('user-name').value.trim();
+        const code = document.getElementById('access-code').value;
+        if(!name) return alert("Ism kiriting!");
+        if(code !== SECRET_CODE) return alert("Kod xato!");
+        currentUser = name;
+        let db = getResults();
+        if(!db.find(u => u.name === currentUser)) {
+            db.push({name: currentUser, score: 0});
+            saveResults(db);
+        }
+        showLobby();
+    }
+
+    function showLobby() {
+        switchCard('lobby-card');
+        document.getElementById('welcome-user').innerText = `Salom, ${currentUser}!`;
+        const db = getResults();
+        document.getElementById('total-players').innerText = db.length;
+        db.sort((a,b) => b.score - a.score);
+        const body = document.getElementById('leaderboard-body');
+        body.innerHTML = '';
+        db.forEach((user, i) => {
+            const tr = document.createElement('tr');
+            if(user.name === currentUser) tr.className = 'my-row';
+            tr.innerHTML = `<td>${i+1}</td><td>${user.name}</td><td>${user.score}</td>`;
+            body.appendChild(tr);
+        });
+    }
+
+    function startQuiz() {
+        score = 0;
+        currentIdx = 0;
+        shuffleArray(questions);
+        switchCard('quiz-card');
+        loadQuestion();
+    }
+
+    function loadQuestion() {
+        if(currentIdx >= questions.length) return finishQuiz();
+
+        const q = questions[currentIdx];
+        document.getElementById('q-info').innerText = `Savol ${currentIdx+1} / ${questions.length}`;
+        document.getElementById('q-text').innerText = q.q;
+        document.getElementById('fill').style.width = `${Math.round((currentIdx/questions.length)*100)}%`;
+
+        const correctAnswer = q.a[q.c];
+        const opts = [...q.a];
+        shuffleArray(opts);
+
+        const box = document.getElementById('opt-box');
+        box.innerHTML = '';
+
+        opts.forEach(text => {
+            const div = document.createElement('div');
+            div.className = 'opt';
+            div.innerText = text;
+            div.onclick = () => {
+                document.querySelectorAll('.opt').forEach(o => o.style.pointerEvents = 'none');
+
+                if(text === correctAnswer) {
+                    div.classList.add('correct');
+                    score++;
+                } else {
+                    div.classList.add('wrong');
+                    // To'g'ri javobni ham belgilash
+                    document.querySelectorAll('.opt').forEach(opt => {
+                        if(opt.innerText === correctAnswer) opt.classList.add('correct');
+                    });
+                }
+
+                setTimeout(() => {
+                    currentIdx++;
+                    loadQuestion();
+                }, 1200);
+            };
+            box.appendChild(div);
+        });
+    }
+
+    function finishQuiz() {
+        let db = getResults();
+        const userIdx = db.findIndex(u => u.name === currentUser);
+        if(userIdx > -1 && score > db[userIdx].score) {
+            db[userIdx].score = score;
+        } else if(userIdx === -1) {
+            db.push({name: currentUser, score: score});
+        }
+        saveResults(db);
+
+        switchCard('result-card');
+        document.getElementById('final-score').innerText = `${score} / ${questions.length}`;
+    }
+
+    function switchCard(id) {
+        document.querySelectorAll('.card').forEach(c => c.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+    }
+
+    function shuffleArray(arr) {
+        for (let i = arr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+    }
+</script>
+</body>
+</html>
